@@ -14,6 +14,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <io.h>
 #include <windows.h>
 
 #elif defined(__linux__)
@@ -143,6 +144,16 @@ void log_impl(log_level_t level, int line, std::string_view file_name,
 
 #if defined(__unix__) || (defined(__APPLE__) && defined(__MACH__))
   const auto at_tty = isatty(STDERR_FILENO);
+#elif defined(_WIN32)
+  // A Windows character device is not necessarily an ANSI-capable console.
+  // Check the CRT stream's handle so redirected stderr stays free of escapes.
+  DWORD console_mode = 0;
+  const auto stderr_fd = _fileno(stderr);
+  const auto at_tty =
+      stderr_fd >= 0 && _isatty(stderr_fd) &&
+      GetConsoleMode(reinterpret_cast<HANDLE>(_get_osfhandle(stderr_fd)),
+                     &console_mode) &&
+      (console_mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
 #else
   const auto at_tty = false;
 #endif
